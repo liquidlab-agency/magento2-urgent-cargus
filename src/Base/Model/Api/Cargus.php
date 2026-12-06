@@ -234,7 +234,7 @@ abstract class Cargus
             );
 
             if ($this->_config->getDebugLogger()) {
-                $this->_logger->info($client->getUri(true));
+                $this->_logger->info($client->getMethod() . ' ' . $client->getUri());
             }
             $this->checkResponse($response, $result);
         } catch (\Exception $e) {
