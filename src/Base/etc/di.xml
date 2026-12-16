@@ -26,6 +26,9 @@
             <argument name="handlers" xsi:type="array">
                 <item name="system" xsi:type="object">Urgent\Base\Logger\Handler</item>
             </argument>
+            <argument name="processors" xsi:type="array">
+                <item name="redactSensitiveData" xsi:type="object">Urgent\Base\Logger\Processor\RedactSensitiveData</item>
+            </argument>
         </arguments>
     </type>
 
