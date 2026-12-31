@@ -74,7 +74,7 @@ class MassValidate extends Action implements HttpPostActionInterface
 
         /** @var AwbInterface $awb */
         $counter = 0;
-        foreach ($collection as $awb) {
+        foreach ($this->getWaitingAwbs($collection) as $awb) {
             try {
                 $awbData = $this->_createAwb->addAwbData($awb)->execute();
                 if (count($awbData) > 0 && isset($awbData[0]['BarCode'])) {
@@ -97,5 +97,30 @@ class MassValidate extends Action implements HttpPostActionInterface
         /** @var Redirect $resultRedirect */
         $resultRedirect = $this->resultFactory->create(ResultFactory::TYPE_REDIRECT);
         return $resultRedirect->setPath('*/*/');
+    }
+
+    /**
+     * Keep the AWBs without a number and report how many others were left out
+     *
+     * @param iterable $collection
+     * @return AwbInterface[]
+     */
+    private function getWaitingAwbs(iterable $collection): array
+    {
+        $waiting = [];
+        $skipped = 0;
+        foreach ($collection as $awb) {
+            // The page may still list an AWB that was validated after it was loaded.
+            if ($awb->getAwbNo() !== null) {
+                $skipped++;
+                continue;
+            }
+            $waiting[] = $awb;
+        }
+        if ($skipped > 0) {
+            $this->messageManager->addNoticeMessage(__('%1 AWB(s) already have a number and were skipped.', $skipped));
+        }
+
+        return $waiting;
     }
 }

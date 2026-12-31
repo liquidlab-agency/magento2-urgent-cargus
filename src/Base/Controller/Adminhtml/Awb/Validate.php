@@ -94,10 +94,15 @@ class Validate extends Action implements HttpPostActionInterface
      *
      * @return AwbInterface
      * @throws NoSuchEntityException
+     * @throws CouldNotSaveException When the AWB already has a number and must not be sent again
      */
     private function _initAwb(): AwbInterface
     {
         $awbId = (int)$this->getRequest()->getParam(AwbInterface::ID);
-        return $this->_awbRepository->getById($awbId);
+        $awb = $this->_awbRepository->getById($awbId);
+        if ($awb->getAwbNo() !== null) {
+            throw new CouldNotSaveException(__('This AWB is already validated.'));
+        }
+        return $awb;
     }
 }
