@@ -58,7 +58,7 @@ abstract class AddAwbGridTestCase extends TestCase
     protected function createOrder(array $values = []): Order
     {
         $values += [
-            'grandTotal' => '120.0000',
+            'grandTotal' => 120.0,
             'totalDue' => 120.0,
             'shippingAmount' => '20.0000',
             'paymentMethod' => 'cashondelivery',

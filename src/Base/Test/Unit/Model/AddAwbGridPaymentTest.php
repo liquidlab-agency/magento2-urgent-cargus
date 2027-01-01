@@ -66,9 +66,22 @@ class AddAwbGridPaymentTest extends AddAwbGridTestCase
             'cash on delivery, already invoiced' => [['totalDue' => 0.0], Payer::SENDER, 120, Payer::SENDER, 120],
             'cash on delivery, recipient pays shipping' => [[], Payer::CONSIGNEE, 100, Payer::CONSIGNEE, 100],
             'free delivery, recipient configured as payer' => [
-                ['shippingAmount' => '0.0000', 'grandTotal' => '100.0000'], Payer::CONSIGNEE, 100, Payer::SENDER, 100,
+                ['shippingAmount' => '0.0000', 'grandTotal' => 100.0], Payer::CONSIGNEE, 100, Payer::SENDER, 100,
             ],
         ];
+    }
+
+    public function testTotalsReadFromTheDatabaseAsTextAreAccepted(): void
+    {
+        $order = $this->createOrder(['grandTotal' => '120.0000']);
+
+        try {
+            $this->createAwbGrid()->execute($order);
+        } catch (\TypeError $e) {
+            $this->fail('Adding the order ends in a PHP error: ' . $e->getMessage());
+        }
+
+        $this->assertSame(120.0, (float)$this->saved->getDeclaredValue());
     }
 
     public function testShippingMethodSettingIsReadForTheOrderStore(): void
