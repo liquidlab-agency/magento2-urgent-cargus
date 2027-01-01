@@ -168,9 +168,14 @@ class Save extends Action implements HttpPostActionInterface
      * @param int $countyId
      * @param string $cityName
      * @return array|string
+     * @throws CouldNotSaveException When no town was chosen
      */
     private function getLocality(int $countyId, string $cityName)
     {
+        if (trim($cityName) === '') {
+            throw new CouldNotSaveException(__('Please select a locality'));
+        }
+
         try {
             $locality = $this->_cityRepository->getByCountyIdAndCityName($countyId, $cityName);
             if (isset($locality[CityInterface::LOCALITY_ID])) {
