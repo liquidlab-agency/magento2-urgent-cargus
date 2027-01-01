@@ -29,7 +29,7 @@ use Urgent\Base\Model\Api\RemoveAwb;
 class Delete extends Action implements HttpPostActionInterface
 {
     /** @var string */
-    public const ADMIN_RESOURCE = 'Urgent_Base::awb_valid_print';
+    public const ADMIN_RESOURCE = 'Urgent_Base::awb_valid_delete';
 
     /** @var AwbRepositoryInterface $_awbRepository */
     protected AwbRepositoryInterface $_awbRepository;
@@ -66,6 +66,8 @@ class Delete extends Action implements HttpPostActionInterface
             if ($awb->getAwbNo() && $this->_removeAwb->setAwb($awb)->execute()) {
                 $awb->setPrinted(AwbInterface::PRINTED_NO);
                 $awb->setAwbNo(null);
+                $awb->setReturnCode(null);
+                $awb->setReturnAwb(null);
                 $this->_awbRepository->save($awb);
                 $this->messageManager->addSuccessMessage(__('You unvalidated the AWB.'));
                 return $resultRedirect->setPath('*/*/');
