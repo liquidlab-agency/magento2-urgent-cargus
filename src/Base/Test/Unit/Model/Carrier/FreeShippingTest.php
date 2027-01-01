@@ -66,6 +66,21 @@ class FreeShippingTest extends TestCase
         $this->assertSame($expected, $this->price);
     }
 
+    public function testAFailingLivePriceOnlyHidesTheMethod(): void
+    {
+        $calculation = $this->createMock(ShippingCalculation::class);
+        $calculation->method('execute')->willThrowException(new \TypeError('broken address'));
+        $carrier = $this->createCarrier(Cargus::class, ['price_dynamic' => '1'], $calculation);
+
+        try {
+            $result = $carrier->collectRates(new RateRequest(['all_items' => []]));
+        } catch (\TypeError $e) {
+            $this->fail('The cart ends in an error: ' . $e->getMessage());
+        }
+
+        $this->assertFalse($result);
+    }
+
     public static function requests(): array
     {
         $cases = [];
@@ -82,11 +97,15 @@ class FreeShippingTest extends TestCase
         return $cases;
     }
 
-    private function createCarrier(string $class): AbstractCarrier
-    {
+    private function createCarrier(
+        string $class,
+        array $settings = [],
+        ?ShippingCalculation $calculation = null
+    ): AbstractCarrier {
         $scopeConfig = $this->createMock(ScopeConfigInterface::class);
+        $settings += ['price' => '19.99'];
         $scopeConfig->method('getValue')->willReturnCallback(
-            static fn (string $path) => str_ends_with($path, '/price') ? '19.99' : null
+            static fn (string $path) => $settings[substr($path, strrpos($path, '/') + 1)] ?? null
         );
         $scopeConfig->method('isSetFlag')->willReturnCallback(
             static fn (string $path): bool => str_ends_with($path, '/active')
@@ -117,7 +136,7 @@ class FreeShippingTest extends TestCase
             $storeManager->method('getStore')->willReturn($store);
             array_push(
                 $arguments,
-                $this->createMock(ShippingCalculation::class),
+                $calculation ?? $this->createMock(ShippingCalculation::class),
                 $storeManager,
                 $this->createMock(CurrencyConverter::class)
             );

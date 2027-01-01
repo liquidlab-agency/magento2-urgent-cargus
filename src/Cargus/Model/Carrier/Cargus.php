@@ -107,7 +107,13 @@ class Cargus extends AbstractCarrier implements CarrierInterface
         $priceDynamic = (bool)$this->getConfigData('price_dynamic');
 
         if ($priceDynamic) {
-            $shippingCalc = $this->_shippingCalculation->execute();
+            try {
+                $shippingCalc = $this->_shippingCalculation->execute();
+            } catch (\Throwable $e) {
+                // Without a live price the method is not offered; the rest of the cart keeps working.
+                $this->_logger->error('Shipping Calculation: ' . $e->getMessage());
+                return false;
+            }
 
             if (empty($shippingCalc)) {
                 return false;
