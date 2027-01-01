@@ -19,6 +19,7 @@ use Magento\Framework\Model\ResourceModel\Db\Collection\AbstractCollection;
 use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Ui\Component\MassAction\Filter;
 use Magento\Sales\Model\ResourceModel\Order\CollectionFactory as SalesOrderCollectionFactory;
+use Urgent\Base\Exception\OrderNotShippableException;
 use Urgent\Base\Model\AddAwbGrid;
 
 /**
@@ -94,7 +95,12 @@ class MassAdd extends Action implements HttpPostActionInterface
         $countAddOrder = 0;
         foreach ($collection->getItems() as $order) {
             /** @var OrderInterface $order */
-            $added = $this->_addAwbGrid->execute($order);
+            try {
+                $added = $this->_addAwbGrid->execute($order);
+            } catch (OrderNotShippableException $e) {
+                $this->messageManager->addErrorMessage($e->getMessage());
+                continue;
+            }
             if ($added === false) {
                 continue;
             }

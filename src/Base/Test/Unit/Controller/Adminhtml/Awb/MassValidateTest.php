@@ -55,12 +55,26 @@ class MassValidateTest extends AwbActionTestCase
         $this->assertSame($awbs, $this->saved);
     }
 
+    public function testAwbOfACanceledOrderIsNotSent(): void
+    {
+        $canceled = $this->createAwb(1);
+        $waiting = $this->createAwb(2);
+        $this->expectMessage('addErrorMessage', 'Order ORDER-1 is canceled, so it cannot be sent to Cargus.');
+        $this->expectMessage('addSuccessMessage', 'A total of 1 record(s) have been validated.');
+
+        $this->execute([$canceled, $waiting], ['ORDER-1' => 'canceled']);
+
+        $this->assertSame([$waiting], $this->sent);
+        $this->assertNull($canceled->getAwbNo());
+    }
+
     /**
      * Run the action and record what it sends to the courier and saves
      *
      * @param Awb[] $awbs
+     * @param array<string, string> $orderStates
      */
-    private function execute(array $awbs): void
+    private function execute(array $awbs, array $orderStates = []): void
     {
         $createAwb = $this->createMock(CreateAwb::class);
         $createAwb->method('addAwbData')->willReturnCallback(function ($awb) use ($createAwb) {
@@ -79,7 +93,8 @@ class MassValidateTest extends AwbActionTestCase
             $this->createFilter($awbs),
             $this->createCollectionFactory(),
             $createAwb,
-            $repository
+            $repository,
+            $this->createOrderShippingCheck($orderStates)
         );
         $action->execute();
     }

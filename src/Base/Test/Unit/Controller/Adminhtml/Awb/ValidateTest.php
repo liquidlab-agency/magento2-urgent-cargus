@@ -28,7 +28,7 @@ class ValidateTest extends AwbActionTestCase
         $this->expectMessage('addErrorMessage', 'This AWB is already validated.');
         $this->redirect->expects($this->once())->method('setPath')->with('*/*/');
 
-        (new Validate($this->createContext(), $repository, $createAwb))->execute();
+        (new Validate($this->createContext(), $repository, $createAwb, $this->createOrderShippingCheck()))->execute();
 
         $this->assertSame('1000000002', $awb->getAwbNo());
         $this->assertSame('OLD', $awb->getReturnCode());
@@ -48,8 +48,23 @@ class ValidateTest extends AwbActionTestCase
         $this->messageManager->expects($this->never())->method('addErrorMessage');
         $this->expectMessage('addSuccessMessage', 'You validated the AWB.');
 
-        (new Validate($this->createContext(), $repository, $createAwb))->execute();
+        (new Validate($this->createContext(), $repository, $createAwb, $this->createOrderShippingCheck()))->execute();
 
         $this->assertSame('2000000001', $awb->getAwbNo());
+    }
+
+    public function testAwbOfAHeldOrderIsNotSent(): void
+    {
+        $createAwb = $this->createMock(CreateAwb::class);
+        $createAwb->expects($this->never())->method('execute');
+        $createAwb->method('addAwbData')->willReturnSelf();
+        $repository = $this->createMock(AwbRepositoryInterface::class);
+        $repository->method('getById')->willReturn($this->createAwb(1));
+        $repository->expects($this->never())->method('save');
+        $this->expectMessage('addErrorMessage', 'Order ORDER-1 is on hold, so it cannot be sent to Cargus.');
+
+        $check = $this->createOrderShippingCheck(['ORDER-1' => 'holded']);
+
+        (new Validate($this->createContext(), $repository, $createAwb, $check))->execute();
     }
 }

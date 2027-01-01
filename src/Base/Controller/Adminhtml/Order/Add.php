@@ -17,6 +17,7 @@ use Magento\Framework\Controller\Result\Redirect;
 use Magento\Framework\Controller\ResultInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Sales\Api\OrderRepositoryInterface;
+use Urgent\Base\Exception\OrderNotShippableException;
 use Urgent\Base\Model\AddAwbGrid;
 
 /**
@@ -66,6 +67,9 @@ class Add extends Action implements HttpPostActionInterface
                     $this->messageManager->addSuccessMessage(__('The order was added successfully.'));
                     return $resultRedirect->setPath('sales/order/view', ['order_id' => $order->getEntityId()]);
                 }
+            } catch (OrderNotShippableException $e) {
+                $this->messageManager->addErrorMessage($e->getMessage());
+                return $resultRedirect->setPath('sales/order/view', ['order_id' => $order->getEntityId()]);
             } catch (NoSuchEntityException $e) {
                 $this->messageManager->addErrorMessage(__("The order that was requested doesn't exist."));
                 return $resultRedirect->setPath('sales/order/index');

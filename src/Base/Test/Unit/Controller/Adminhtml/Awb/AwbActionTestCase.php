@@ -17,10 +17,13 @@ use Magento\Framework\Controller\ResultFactory;
 use Magento\Framework\Message\ManagerInterface;
 use Magento\Framework\Model\Context as ModelContext;
 use Magento\Framework\Registry;
+use Magento\Sales\Model\Order;
+use Magento\Sales\Model\OrderFactory;
 use Magento\Ui\Component\MassAction\Filter;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Urgent\Base\Model\Awb;
+use Urgent\Base\Model\OrderShippingCheck;
 use Urgent\Base\Model\ResourceModel\Awb as AwbResource;
 use Urgent\Base\Model\ResourceModel\Awb\Collection;
 use Urgent\Base\Model\ResourceModel\Awb\CollectionFactory;
@@ -66,6 +69,31 @@ abstract class AwbActionTestCase extends TestCase
         return $context;
     }
 
+    /**
+     * The real order check over stubbed orders
+     *
+     * @param array<string, string> $states state per order number; any other order is new
+     */
+    protected function createOrderShippingCheck(array $states = []): OrderShippingCheck
+    {
+        $factory = $this->createMock(OrderFactory::class);
+        $factory->method('create')->willReturnCallback(function () use ($states): Order {
+            $order = $this->createMock(Order::class);
+            $order->method('loadByIncrementId')->willReturnCallback(function ($number) use ($order, $states) {
+                $order->method('getIncrementId')->willReturn($number);
+                $order->method('getEntityId')->willReturn(1);
+                $order->method('getState')->willReturn($states[$number] ?? Order::STATE_NEW);
+                $order->method('canShip')->willReturn(true);
+
+                return $order;
+            });
+
+            return $order;
+        });
+
+        return new OrderShippingCheck($factory);
+    }
+
     protected function createAwb(int $id, ?string $awbNo = null, ?string $returnCode = null): Awb
     {
         $resource = $this->createMock(AwbResource::class);
@@ -76,7 +104,7 @@ abstract class AwbActionTestCase extends TestCase
             $this->createMock(Registry::class),
             $resource,
             null,
-            ['id' => $id, 'awb_no' => $awbNo, 'return_code' => $returnCode]
+            ['id' => $id, 'order_id' => 'ORDER-' . $id, 'awb_no' => $awbNo, 'return_code' => $returnCode]
         );
     }
 

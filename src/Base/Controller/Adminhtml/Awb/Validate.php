@@ -20,6 +20,7 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use Urgent\Base\Api\AwbRepositoryInterface;
 use Urgent\Base\Api\Data\AwbInterface;
 use Urgent\Base\Model\Api\CreateAwb;
+use Urgent\Base\Model\OrderShippingCheck;
 
 /**
  * Class Validate
@@ -36,6 +37,8 @@ class Validate extends Action implements HttpPostActionInterface
     protected AwbRepositoryInterface $_awbRepository;
     /** @var CreateAwb $_createAwb */
     protected CreateAwb $_createAwb;
+    /** @var OrderShippingCheck $_orderShippingCheck */
+    private OrderShippingCheck $_orderShippingCheck;
 
     /**
      * Constructor
@@ -43,15 +46,18 @@ class Validate extends Action implements HttpPostActionInterface
      * @param Context $context
      * @param AwbRepositoryInterface $awbRepository
      * @param CreateAwb $createAwb
+     * @param OrderShippingCheck $orderShippingCheck
      */
     public function __construct(
         Context                $context,
         AwbRepositoryInterface $awbRepository,
-        CreateAwb              $createAwb
+        CreateAwb              $createAwb,
+        OrderShippingCheck     $orderShippingCheck
     ) {
         parent::__construct($context);
         $this->_awbRepository = $awbRepository;
         $this->_createAwb = $createAwb;
+        $this->_orderShippingCheck = $orderShippingCheck;
     }
 
     /**
@@ -94,7 +100,7 @@ class Validate extends Action implements HttpPostActionInterface
      *
      * @return AwbInterface
      * @throws NoSuchEntityException
-     * @throws CouldNotSaveException When the AWB already has a number and must not be sent again
+     * @throws CouldNotSaveException When the AWB or its order must not be sent to the courier
      */
     private function _initAwb(): AwbInterface
     {
@@ -102,6 +108,10 @@ class Validate extends Action implements HttpPostActionInterface
         $awb = $this->_awbRepository->getById($awbId);
         if ($awb->getAwbNo() !== null) {
             throw new CouldNotSaveException(__('This AWB is already validated.'));
+        }
+        $refusalReason = $this->_orderShippingCheck->getRefusalReasonByIncrementId((string)$awb->getOrderId());
+        if ($refusalReason !== null) {
+            throw new CouldNotSaveException($refusalReason);
         }
         return $awb;
     }

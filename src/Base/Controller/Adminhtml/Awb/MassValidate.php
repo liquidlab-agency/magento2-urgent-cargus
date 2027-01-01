@@ -21,6 +21,7 @@ use Magento\Ui\Component\MassAction\Filter;
 use Urgent\Base\Api\AwbRepositoryInterface;
 use Urgent\Base\Api\Data\AwbInterface;
 use Urgent\Base\Model\Api\CreateAwb;
+use Urgent\Base\Model\OrderShippingCheck;
 use Urgent\Base\Model\ResourceModel\Awb\CollectionFactory;
 
 /**
@@ -40,6 +41,8 @@ class MassValidate extends Action implements HttpPostActionInterface
     protected CreateAwb $_createAwb;
     /** @var AwbRepositoryInterface $_awbRepository */
     protected AwbRepositoryInterface $_awbRepository;
+    /** @var OrderShippingCheck $_orderShippingCheck */
+    private OrderShippingCheck $_orderShippingCheck;
 
     /**
      * @param Context $context
@@ -47,19 +50,22 @@ class MassValidate extends Action implements HttpPostActionInterface
      * @param CollectionFactory $collectionFactory
      * @param CreateAwb $createAwb
      * @param AwbRepositoryInterface $awbRepository
+     * @param OrderShippingCheck $orderShippingCheck
      */
     public function __construct(
         Context                $context,
         Filter                 $filter,
         CollectionFactory      $collectionFactory,
         CreateAwb              $createAwb,
-        AwbRepositoryInterface $awbRepository
+        AwbRepositoryInterface $awbRepository,
+        OrderShippingCheck     $orderShippingCheck
     ) {
         parent::__construct($context);
         $this->filter = $filter;
         $this->collectionFactory = $collectionFactory;
         $this->_createAwb = $createAwb;
         $this->_awbRepository = $awbRepository;
+        $this->_orderShippingCheck = $orderShippingCheck;
     }
 
     /**
@@ -75,6 +81,11 @@ class MassValidate extends Action implements HttpPostActionInterface
         /** @var AwbInterface $awb */
         $counter = 0;
         foreach ($this->getWaitingAwbs($collection) as $awb) {
+            $refusalReason = $this->_orderShippingCheck->getRefusalReasonByIncrementId((string)$awb->getOrderId());
+            if ($refusalReason !== null) {
+                $this->messageManager->addErrorMessage($refusalReason);
+                continue;
+            }
             try {
                 $awbData = $this->_createAwb->addAwbData($awb)->execute();
                 if (count($awbData) > 0 && isset($awbData[0]['BarCode'])) {
