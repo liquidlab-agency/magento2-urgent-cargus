@@ -80,12 +80,7 @@ class MassValidate extends Action implements HttpPostActionInterface
 
         /** @var AwbInterface $awb */
         $counter = 0;
-        foreach ($this->getWaitingAwbs($collection) as $awb) {
-            $refusalReason = $this->_orderShippingCheck->getRefusalReasonByIncrementId((string)$awb->getOrderId());
-            if ($refusalReason !== null) {
-                $this->messageManager->addErrorMessage($refusalReason);
-                continue;
-            }
+        foreach ($this->getShippableAwbs($this->getWaitingAwbs($collection)) as $awb) {
             try {
                 $awbData = $this->_createAwb->addAwbData($awb)->execute();
                 if (count($awbData) > 0 && isset($awbData[0]['BarCode'])) {
@@ -133,5 +128,26 @@ class MassValidate extends Action implements HttpPostActionInterface
         }
 
         return $waiting;
+    }
+
+    /**
+     * Leave out the AWBs whose order must not be sent to the courier and say why
+     *
+     * @param AwbInterface[] $awbs
+     * @return AwbInterface[]
+     */
+    private function getShippableAwbs(array $awbs): array
+    {
+        $shippable = [];
+        foreach ($awbs as $awb) {
+            $refusalReason = $this->_orderShippingCheck->getRefusalReasonByIncrementId((string)$awb->getOrderId());
+            if ($refusalReason !== null) {
+                $this->messageManager->addErrorMessage($refusalReason);
+                continue;
+            }
+            $shippable[] = $awb;
+        }
+
+        return $shippable;
     }
 }

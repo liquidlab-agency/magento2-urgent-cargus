@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Urgent\Base\Test\Unit\Model\Api;
 
+use DateTime;
 use Laminas\Http\Response;
 use Magento\Analytics\Model\Connector\Http\Client\Curl;
 use Magento\Framework\App\ProductMetadata;
@@ -60,7 +61,7 @@ abstract class ApiClientTestCase extends TestCase
         $tokenFactory->method('create')->willReturn($token);
 
         $timezone = $this->createMock(TimezoneInterface::class);
-        $timezone->method('date')->willReturnCallback(static fn () => new \DateTime());
+        $timezone->method('date')->willReturnCallback(static fn () => new DateTime());
 
         $encryptor = $this->createMock(EncryptorInterface::class);
         $encryptor->method('decrypt')->willReturn('password');

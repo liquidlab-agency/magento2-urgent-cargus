@@ -24,6 +24,7 @@ use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use TypeError;
 use Urgent\Base\Model\Api\ShippingCalculation;
 use Urgent\Base\Model\Helper\CurrencyConverter;
 use Urgent\Cargus\Model\Carrier\Cargus;
@@ -69,12 +70,12 @@ class FreeShippingTest extends TestCase
     public function testAFailingLivePriceOnlyHidesTheMethod(): void
     {
         $calculation = $this->createMock(ShippingCalculation::class);
-        $calculation->method('execute')->willThrowException(new \TypeError('broken address'));
+        $calculation->method('execute')->willThrowException(new TypeError('broken address'));
         $carrier = $this->createCarrier(Cargus::class, ['price_dynamic' => '1'], $calculation);
 
         try {
             $result = $carrier->collectRates(new RateRequest(['all_items' => []]));
-        } catch (\TypeError $e) {
+        } catch (TypeError $e) {
             $this->fail('The cart ends in an error: ' . $e->getMessage());
         }
 
