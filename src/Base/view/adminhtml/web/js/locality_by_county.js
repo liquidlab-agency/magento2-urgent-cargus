@@ -1,11 +1,12 @@
 require(['jquery',
     'uiRegistry',
     'mage/translate'
-], function ($, uiRegistry) {
+], function ($, uiRegistry, $t) {
     'use strict';
 
     $(function() {
         let destinationLocality = null;
+        let storedCounty = null;
 
         function waitSelectorDestinationCounty() {
             let selector = 'select[name="destination_county"]';
@@ -34,6 +35,10 @@ require(['jquery',
                 let o = new Option(customerLocalityInput.val(), '0', true);
                 destinationLocality.append(o);
             }
+        }
+
+        function normalise(name) {
+            return String(name || '').toLowerCase().replace(/[-\s]+/g, ' ').trim();
         }
 
         function getUrl() {
@@ -76,13 +81,17 @@ require(['jquery',
 
                     let uae = uiRegistry.get('urgentcargus_awb_edit.urgentcargus_awb_edit');
                     destinationLocality.prop('disabled', false);
+                    let stored = uae.source.data.destination_locality_original;
                     let autoSelect = null;
 
                     response.forEach(function(locality){
                         let name = locality.name;
                         name = name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
                         const o = new Option(name, locality.name);
-                        if (name === uae.source.data.destination_locality_original) {
+                        // The stored value may differ from the list in case and hyphens; an exact one wins.
+                        if (stored && normalise(locality.name) === normalise(stored)
+                            && (autoSelect === null || locality.name === stored || name === stored)
+                        ) {
                             autoSelect = locality.name;
                         }
                         destinationLocality.append(o);
@@ -90,6 +99,15 @@ require(['jquery',
 
                     if (autoSelect) {
                         destinationLocality.find('option[value="' + autoSelect + '"]').attr('selected', true);
+                    } else {
+                        // Never let the first town of the list stand in for the one on the AWB.
+                        let keep = stored && county === storedCounty;
+                        destinationLocality.prepend(new Option(
+                            keep ? stored : $t('Please select a locality'),
+                            keep ? stored : '',
+                            true,
+                            true
+                        ));
                     }
 
                     destinationLocality.trigger('change');
@@ -120,6 +138,7 @@ require(['jquery',
             const destinationCounty = await waitSelectorDestinationCounty();
             destinationLocality = $('select[name="destination_locality"]');
             let destinationValue = destinationCounty.val();
+            storedCounty = destinationValue;
             switch (destinationValue) {
                 case '0':
                     customerLocality();

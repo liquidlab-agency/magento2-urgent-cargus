@@ -67,3 +67,4 @@
 "Order %1 is closed, so it cannot be sent to Cargus.","Comanda %1 este inchisa, deci nu poate fi trimisa la Cargus."
 "Order %1 is in payment review, so it cannot be sent to Cargus.","Plata comenzii %1 este in verificare, deci comanda nu poate fi trimisa la Cargus."
 "Order %1 cannot be shipped, so it cannot be sent to Cargus.","Comanda %1 nu poate fi livrata, deci nu poate fi trimisa la Cargus."
+"Please select a locality","Alegeti o localitate"
