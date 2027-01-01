@@ -125,7 +125,8 @@ define([
                             that.removeHighlight();
                             that.scrollToPudo(e.target.options.key);
                         })
-                        .bindPopup(this.getPopupElement(this.pins[i]), {
+                        // Built on opening, so the map does not load the pictures of every point at once.
+                        .bindPopup(this.getPopupElement.bind(this, this.pins[i]), {
                             minWidth: 400,
                             className: 'pudo_custom_popup'
                         })
