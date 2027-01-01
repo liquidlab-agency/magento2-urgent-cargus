@@ -114,7 +114,8 @@ class CityRepository implements CityRepositoryInterface
             ->where(CityInterface::COUNTY_ID . ' = ?', $countyId)
             ->where(CityInterface::NAME . ' = ?', $cityName);
 
-        return $this->_cityResource->getConnection()->fetchRow($query);
+        // The adapter answers false for a town that is not in the list.
+        return $this->_cityResource->getConnection()->fetchRow($query) ?: [];
     }
 
     /**

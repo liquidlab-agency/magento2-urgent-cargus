@@ -24,6 +24,7 @@ use Urgent\Base\Api\Data\AwbInterface;
 use Urgent\Base\Api\Data\AwbInterfaceFactory;
 use Urgent\Base\Api\Data\CityInterface;
 use Urgent\Base\Api\Data\CountyInterface;
+use Urgent\Base\Exception\OrderNotShippableException;
 use Urgent\Base\Logger\Logger;
 use Urgent\Base\Model\Config\Config;
 use Urgent\Base\Model\Config\Source\Payer;
@@ -38,6 +39,8 @@ use Urgent\Base\Model\Helper\PrepareData;
 class AddAwbGrid
 {
     protected const RO_CURRENCY = 'RON';
+
+    private const CASH_ON_DELIVERY = 'cashondelivery';
 
     /** @var AwbInterfaceFactory $_awbInterfaceFactory */
     protected AwbInterfaceFactory $_awbInterfaceFactory;
@@ -61,6 +64,8 @@ class AddAwbGrid
     protected ResourceConnection $_resourceConnection;
     /** @var PrepareData $_prepareData */
     protected PrepareData $_prepareData;
+    /** @var OrderShippingCheck $_orderShippingCheck */
+    private OrderShippingCheck $_orderShippingCheck;
 
     /**
      * Constructor
@@ -76,6 +81,7 @@ class AddAwbGrid
      * @param CountyRepositoryInterface $countyRepository
      * @param ResourceConnection $resourceConnection
      * @param PrepareData $prepareData
+     * @param OrderShippingCheck $orderShippingCheck
      */
     public function __construct(
         AwbInterfaceFactory $awbInterfaceFactory,
@@ -88,7 +94,8 @@ class AddAwbGrid
         Diacritics $diacritics,
         CountyRepositoryInterface $countyRepository,
         ResourceConnection $resourceConnection,
-        PrepareData $prepareData
+        PrepareData $prepareData,
+        OrderShippingCheck $orderShippingCheck
     ) {
         $this->_awbInterfaceFactory = $awbInterfaceFactory;
         $this->_awbRepository = $awbRepository;
@@ -101,6 +108,7 @@ class AddAwbGrid
         $this->_countyRepository = $countyRepository;
         $this->_resourceConnection = $resourceConnection;
         $this->_prepareData = $prepareData;
+        $this->_orderShippingCheck = $orderShippingCheck;
     }
 
     /**
@@ -109,54 +117,18 @@ class AddAwbGrid
      * @param OrderInterface $order
      * @return bool
      * @throws NoSuchEntityException
+     * @throws OrderNotShippableException
      */
     public function execute(OrderInterface $order): bool
     {
         if (!$order->getIncrementId() || $this->existOrderInAwb($order->getIncrementId())) {
             return false;
         }
-        $grandTotal = $order->getGrandTotal();
-        if ($order->getOrderCurrencyCode() !== $this::RO_CURRENCY) {
-            $defaultCurrency = $this->_storeManager->getStore()->getCurrentCurrencyCode();
-            $allowedCurrencies = $this->_storeManager->getStore()->getAllowedCurrencies();
-
-            $rates = $this->_storeManager->getStore()->getBaseCurrency()
-                ->getCurrencyRates($defaultCurrency, $allowedCurrencies);
-
-            // workaround for some magento versions, where base currency is missing
-            if (!isset($rates[self::RO_CURRENCY])) {
-                $rates['RON'] = "1.000000000000";
-            }
-
-            $baseToRon = $rates['RON'] / $rates[$order->getBaseCurrencyCode()];
-            $grandTotal *= $baseToRon;
+        $refusalReason = $this->_orderShippingCheck->getRefusalReason($order);
+        if ($refusalReason !== null) {
+            throw new OrderNotShippableException($refusalReason);
         }
-
-        $payer = $this->_config->getGeneralPayer();
-        if ($payer === Payer::CONSIGNEE) {
-            $grandTotal = ($grandTotal - $order->getShippingAmount()) - $order->getShippingTaxAmount();
-        }
-
-        if ($order->getShippingAmount() === 0) {
-            $payer = Payer::SENDER;
-        }
-
-        $declaredValue = 0;
-        if ($this->_config->getGeneralInsurance()) {
-            $declaredValue = $grandTotal;
-        }
-
-        $paymentMethod = $order->getPayment()->getMethod();
-        $shippingMethod = $order->getShippingMethod();
-        $shippingMethodLen = (int)ceil(strlen($shippingMethod) / 2);
-        $configShippingPath = 'carriers/' . substr($shippingMethod, $shippingMethodLen) . '/specific_payment';
-        $shippingMethodPaymentsConfig = $this->_scopeConfig->getValue($configShippingPath, ScopeInterface::SCOPE_STORE);
-        if ($shippingMethodPaymentsConfig !== null) {
-            $shippingMethodPaymentsConfig = explode(',', $shippingMethodPaymentsConfig);
-            if (in_array($paymentMethod, $shippingMethodPaymentsConfig, true)) {
-                $grandTotal = 0;
-            }
-        }
+        [$payer, $declaredValue, $amountToCollect] = $this->getPaymentFields($order);
 
         $weight = round((float)$order->getWeight());
         try {
@@ -218,8 +190,8 @@ class AddAwbGrid
             $awb->setWidth($this->_config->getDVWidth());
             $awb->setHeight($this->_config->getDVHeight());
             $awb->setDeclaredValue($declaredValue);
-            $awb->setCashRefunds($this->_config->getGeneralRepayment() ? 0 : round((float)$grandTotal, 2));
-            $awb->setAccountRefunds($this->_config->getGeneralRepayment() ? round((float)$grandTotal, 2) : 0);
+            $awb->setCashRefunds($this->_config->getGeneralRepayment() ? 0 : round($amountToCollect, 2));
+            $awb->setAccountRefunds($this->_config->getGeneralRepayment() ? round($amountToCollect, 2) : 0);
             $awb->setShippingPayer($payer);
             $awb->setSaturdayDelivery((int)$this->_config->getGeneralSaturdayDelivery());
             $awb->setMorningDelivery((int)$this->_config->getGeneralMorningDelivery());
@@ -234,6 +206,94 @@ class AddAwbGrid
             return false;
         }
         return true;
+    }
+
+    /**
+     * Who pays the shipping, the insured value and the amount the courier collects
+     *
+     * @param OrderInterface $order
+     * @return array [int $payer, float $declaredValue, float $amountToCollect]
+     * @throws NoSuchEntityException
+     */
+    private function getPaymentFields(OrderInterface $order): array
+    {
+        $paymentMethod = $order->getPayment()->getMethod();
+        // Cash on delivery collects the order total, any other method only what is still unpaid.
+        $amountToCollect = (float)($paymentMethod === self::CASH_ON_DELIVERY
+            ? $order->getGrandTotal()
+            : $order->getTotalDue());
+        if ($this->isPaidByShippingMethodSetting($order, $paymentMethod)) {
+            $amountToCollect = 0.0;
+        }
+
+        $shippingAmount = (float)$order->getShippingAmount();
+        $shippingCost = $shippingAmount + (float)$order->getShippingTaxAmount();
+
+        // The recipient pays the courier only for paid delivery on an order that still covers it.
+        $payer = $this->_config->getGeneralPayer();
+        if ($shippingAmount <= 0 || $amountToCollect <= 0 || $amountToCollect < round($shippingCost, 2)) {
+            $payer = Payer::SENDER;
+        }
+
+        $orderValue = (float)$order->getGrandTotal();
+        if ($order->getOrderCurrencyCode() !== $this::RO_CURRENCY) {
+            $baseToRon = $this->getBaseToRonRate($order);
+            $orderValue *= $baseToRon;
+            $amountToCollect *= $baseToRon;
+        }
+
+        if ($payer === Payer::CONSIGNEE) {
+            $orderValue -= $shippingCost;
+            $amountToCollect -= $shippingCost;
+        }
+
+        $declaredValue = $this->_config->getGeneralInsurance() ? $orderValue : 0;
+
+        return [$payer, $declaredValue, max($amountToCollect, 0)];
+    }
+
+    /**
+     * Method getBaseToRonRate
+     *
+     * @param OrderInterface $order
+     * @return float
+     * @throws NoSuchEntityException
+     */
+    private function getBaseToRonRate(OrderInterface $order): float
+    {
+        $defaultCurrency = $this->_storeManager->getStore()->getCurrentCurrencyCode();
+        $allowedCurrencies = $this->_storeManager->getStore()->getAllowedCurrencies();
+
+        $rates = $this->_storeManager->getStore()->getBaseCurrency()
+            ->getCurrencyRates($defaultCurrency, $allowedCurrencies);
+
+        // workaround for some magento versions, where base currency is missing
+        if (!isset($rates[self::RO_CURRENCY])) {
+            $rates['RON'] = "1.000000000000";
+        }
+
+        return $rates['RON'] / $rates[$order->getBaseCurrencyCode()];
+    }
+
+    /**
+     * Whether the shipping method's settings say this payment method is already paid
+     *
+     * @param OrderInterface $order
+     * @param string $paymentMethod
+     * @return bool
+     */
+    private function isPaidByShippingMethodSetting(OrderInterface $order, string $paymentMethod): bool
+    {
+        $shippingMethod = $order->getShippingMethod();
+        $shippingMethodLen = (int)ceil(strlen($shippingMethod) / 2);
+        $configShippingPath = 'carriers/' . substr($shippingMethod, $shippingMethodLen) . '/specific_payment';
+        $paymentMethods = $this->_scopeConfig->getValue(
+            $configShippingPath,
+            ScopeInterface::SCOPE_STORE,
+            $order->getStoreId()
+        );
+
+        return $paymentMethods !== null && in_array($paymentMethod, explode(',', $paymentMethods), true);
     }
 
     /**

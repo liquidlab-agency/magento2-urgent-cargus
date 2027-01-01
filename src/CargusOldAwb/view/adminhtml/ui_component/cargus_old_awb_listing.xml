@@ -28,6 +28,7 @@
                 <item name="component" xsi:type="string">Magento_Ui/js/grid/provider</item>
             </item>
         </argument>
+        <aclResource>Urgent_CargusOldAwb::old_index</aclResource>
     </dataSource>
     <listingToolbar name="listing_top">
         <settings>

@@ -28,6 +28,7 @@
         <settings>
             <submitUrl path="urgentcargus/awb/save"/>
         </settings>
+        <aclResource>Urgent_Base::awb_edit</aclResource>
         <dataProvider class="Urgent\Base\Ui\Component\Awb\View\DataProvider" name="urgentcargus_awb_edit_data_source">
             <settings>
                 <requestFieldName>id</requestFieldName>

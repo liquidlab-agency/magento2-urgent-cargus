@@ -67,7 +67,7 @@ class MassDelete extends Action implements HttpPostActionInterface
         $collection = $this->filter->getCollection($this->collectionFactory->create());
 
         $counter = 0;
-        foreach ($collection as $awb) {
+        foreach ($this->getWaitingAwbs($collection) as $awb) {
             /** @var AwbInterface $awb */
             try {
                 $this->_awbRepository->delete($awb);
@@ -82,5 +82,30 @@ class MassDelete extends Action implements HttpPostActionInterface
         /** @var Redirect $resultRedirect */
         $resultRedirect = $this->resultFactory->create(ResultFactory::TYPE_REDIRECT);
         return $resultRedirect->setPath('*/*/');
+    }
+
+    /**
+     * Keep the AWBs without a number and report how many others were left out
+     *
+     * @param iterable $collection
+     * @return AwbInterface[]
+     */
+    private function getWaitingAwbs(iterable $collection): array
+    {
+        $waiting = [];
+        $skipped = 0;
+        foreach ($collection as $awb) {
+            // The page may still list an AWB that was validated after it was loaded.
+            if ($awb->getAwbNo() !== null) {
+                $skipped++;
+                continue;
+            }
+            $waiting[] = $awb;
+        }
+        if ($skipped > 0) {
+            $this->messageManager->addNoticeMessage(__('%1 AWB(s) already have a number and were skipped.', $skipped));
+        }
+
+        return $waiting;
     }
 }

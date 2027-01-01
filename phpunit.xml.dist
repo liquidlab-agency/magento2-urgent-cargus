@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Module-local PHPUnit config: runs the Urgent Cargus unit tests in isolation (no app, no database).
+  From the Magento project root, with the package installed under vendor/:
+    vendor/bin/phpunit -c vendor/liquidlab-agency/magento2-urgent-cargus/phpunit.xml.dist
+  From a checkout outside vendor/, point the bootstrap at the project's autoloader:
+    MAGENTO_VENDOR_AUTOLOAD=/path/to/project/vendor/autoload.php vendor/bin/phpunit -c /path/to/checkout/phpunit.xml.dist
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/10.5/phpunit.xsd"
+         bootstrap="src/Base/Test/bootstrap.php"
+         colors="true"
+         cacheResult="false"
+         beStrictAboutOutputDuringTests="true"
+         failOnRisky="true"
+         failOnWarning="true">
+    <testsuites>
+        <testsuite name="Urgent Cargus Unit Tests">
+            <directory>src/Base/Test/Unit</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>src</directory>
+        </include>
+        <exclude>
+            <directory>src/Base/Test</directory>
+        </exclude>
+    </source>
+</phpunit>

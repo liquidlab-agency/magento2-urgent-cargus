@@ -23,6 +23,7 @@
                 <item name="component" xsi:type="string">Magento_Ui/js/form/provider</item>
             </item>
         </argument>
+        <aclResource>Urgent_Base::awb_view</aclResource>
         <dataProvider class="Urgent\Base\Ui\Component\Awb\View\DataProvider" name="urgentcargus_awb_view_data_source">
             <settings>
                 <requestFieldName>id</requestFieldName>

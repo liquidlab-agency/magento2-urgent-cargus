@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Urgent\Base\Block\Order;
 
+use Endroid\QrCode\QrCode;
 use Magento\Framework\Registry;
 use Magento\Framework\View\Element\Template;
 use Magento\Framework\View\Element\Template\Context;
@@ -86,16 +87,10 @@ class ReturnCode extends Template
      */
     public function getQrReturnCode(): string
     {
-        if ($this->_returnCode) {
-            // Use the factory to create a QrCode with the return code data
-            // and appropriate configuration
-            $qrCode = $this->_qrCodeFactory->create(
-                $this->_returnCode,  // data parameter (required)
-                200,                // size parameter
-                $this->_returnCode   // label parameter
-            );
+        // The QR library comes with the shop; without it the page shows the code as text only.
+        if ($this->_returnCode && class_exists(QrCode::class)) {
+            $qrCode = $this->_qrCodeFactory->create($this->_returnCode);
 
-            // Use the factory to write the QR code to SVG string
             return $this->_qrCodeFactory->writeString($qrCode);
         }
         return '';

@@ -79,6 +79,8 @@ class MassDelete extends Action implements HttpPostActionInterface
                 if ($awb->getAwbNo() && $this->_removeAwb->setAwb($awb)->execute()) {
                     $awb->setPrinted(AwbInterface::PRINTED_NO);
                     $awb->setAwbNo(null);
+                    $awb->setReturnCode(null);
+                    $awb->setReturnAwb(null);
                     $this->_awbRepository->save($awb);
                     $counter++;
                 }

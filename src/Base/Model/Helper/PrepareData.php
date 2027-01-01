@@ -100,16 +100,17 @@ class PrepareData
                 /** @var Quote $quote */
                 $quote = $this->_quoteRepository->get($quoteId);
                 $quoteShippingAddress = $quote->getShippingAddress();
-                $regionId = $quoteShippingAddress->getRegionId() ?? null;
-                $region = $quoteShippingAddress->getRegion() ?? null;
+                // A saved quote address returns its ids as strings and an unfilled field as null.
+                $regionId = $quoteShippingAddress->getRegionId();
+                $region = $quoteShippingAddress->getRegion();
                 $toCounty = $this->getCargusCounty(
-                    $regionId,
-                    $region
+                    $regionId === null ? null : (int)$regionId,
+                    $region === null ? null : (string)$region
                 );
                 $toCity = null;
                 if ($toCounty !== null && $toCounty->getId()) {
                     $toCity = $this->getCargusCity(
-                        $quoteShippingAddress->getCity(),
+                        (string)$quoteShippingAddress->getCity(),
                         (int)$toCounty->getId()
                     );
                 }
