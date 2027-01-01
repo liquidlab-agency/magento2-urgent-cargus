@@ -16,6 +16,7 @@ use Magento\Shipping\Model\Rate\ResultFactory;
 use Magento\Store\Model\StoreManagerInterface;
 use Psr\Log\LoggerInterface;
 use Urgent\Base\Model\Api\ShippingCalculation;
+use Urgent\Base\Model\Carrier\HonoursFreeShipping;
 use Urgent\Cargus\Model\UrgentCargus;
 use Urgent\Base\Model\Helper\CurrencyConverter;
 
@@ -26,6 +27,8 @@ use Urgent\Base\Model\Helper\CurrencyConverter;
  */
 class Cargus extends AbstractCarrier implements CarrierInterface
 {
+    use HonoursFreeShipping;
+
     /** @var string $_code */
     protected $_code = 'cargus';
 
@@ -145,9 +148,9 @@ class Cargus extends AbstractCarrier implements CarrierInterface
             $method->setMethod($this->_code);
             $method->setMethodTitle($this->getConfigData('name'));
 
-//            if ($request->getFreeShipping() === true) {
-//                $shippingPrice = '0.00';
-//            }
+            if ($this->isFreeShipping($request)) {
+                $shippingPrice = 0;
+            }
 
             if ($storeCurrencyCode === $this::RO_STORE_CURRENCY) {
                 $method->setPrice($shippingPrice);

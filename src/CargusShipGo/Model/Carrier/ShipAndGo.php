@@ -17,6 +17,7 @@ use Magento\Shipping\Model\Carrier\AbstractCarrier;
 use Magento\Shipping\Model\Carrier\CarrierInterface;
 use Magento\Shipping\Model\Rate\ResultFactory;
 use Psr\Log\LoggerInterface;
+use Urgent\Base\Model\Carrier\HonoursFreeShipping;
 
 /**
  * Class ShipAndGo
@@ -25,6 +26,8 @@ use Psr\Log\LoggerInterface;
  */
 class ShipAndGo extends AbstractCarrier implements CarrierInterface
 {
+    use HonoursFreeShipping;
+
     public const CODE = 'cargus_shipandgo';
 
     protected $_code = self::CODE;
@@ -89,9 +92,9 @@ class ShipAndGo extends AbstractCarrier implements CarrierInterface
             $method->setMethod($this->_code);
             $method->setMethodTitle($this->getConfigData('name'));
 
-//            if ($request->getFreeShipping() === true) {
-//                $shippingPrice = '0.00';
-//            }
+            if ($this->isFreeShipping($request)) {
+                $shippingPrice = 0;
+            }
             
             $method->setPrice($shippingPrice);
             $method->setCost($shippingPrice);
