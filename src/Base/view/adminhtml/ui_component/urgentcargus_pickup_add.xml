@@ -27,6 +27,7 @@
         <settings>
             <submitUrl path="urgentcargus/pickup/save"/>
         </settings>
+        <aclResource>Urgent_Base::pickup_edit</aclResource>
         <dataProvider class="Urgent\Base\Ui\Component\Pickup\View\DataProvider" name="urgentcargus_pickup_add_data_source">
             <settings>
                 <requestFieldName>id</requestFieldName>
