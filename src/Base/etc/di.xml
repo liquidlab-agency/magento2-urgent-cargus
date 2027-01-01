@@ -73,4 +73,21 @@
             <argument name="resourceModel" xsi:type="string">\Urgent\Base\Model\ResourceModel\Pickup</argument>
         </arguments>
     </virtualType>
+
+    <!-- Live prices are asked for while the customer waits, so these calls stop at the configured timeout. -->
+    <virtualType name="UrgentCargusTimedCurlFactory" type="Magento\Framework\HTTP\Adapter\CurlFactory">
+        <arguments>
+            <argument name="instanceName" xsi:type="string">Urgent\Base\Model\Api\TimedCurlAdapter</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="UrgentCargusTimedHttpClient" type="Magento\Analytics\Model\Connector\Http\Client\Curl">
+        <arguments>
+            <argument name="curlFactory" xsi:type="object">UrgentCargusTimedCurlFactory</argument>
+        </arguments>
+    </virtualType>
+    <type name="Urgent\Base\Model\Api\ShippingCalculation">
+        <arguments>
+            <argument name="curl" xsi:type="object">UrgentCargusTimedHttpClient</argument>
+        </arguments>
+    </type>
 </config>
