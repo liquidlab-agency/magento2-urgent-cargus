@@ -36,6 +36,24 @@ abstract class Cargus
 {
     private const LOGIN = 'LoginUser';
 
+    /**
+     * How long a saved token is reused, in seconds (20 hours).
+     */
+    private const TOKEN_LIFETIME = 72000;
+
+    /**
+     * Format of the token expiry column; the value is always UTC.
+     */
+    private const TOKEN_EXPIRY_FORMAT = 'Y-m-d H:i:s';
+
+    /**
+     * Status codes Cargus answers with when it refuses the bearer token.
+     */
+    private const AUTH_FAILURE_STATUS_CODES = [
+        Response::STATUS_CODE_401,
+        Response::STATUS_CODE_409,
+    ];
+
     /** @var Logger $_logger */
     protected Logger $_logger;
     /** @var Config $_config */
@@ -150,7 +168,6 @@ abstract class Cargus
      */
     protected function login(bool $forceToken = false): string
     {
-        $currentDate = $this->_timezone->date();
         if (!$forceToken) {
             $token = $this->_tokenCollection
                 ->setOrder('id')
@@ -158,8 +175,7 @@ abstract class Cargus
             if ($token->getSize()) {
                 $token = $token->getFirstItem();
                 /** @var TokenInterface $token */
-                $tokenDate = $this->_timezone->date($token->getAvailable());
-                if (!$currentDate->diff($tokenDate)->invert) {
+                if (!$this->isTokenExpired((string)$token->getAvailable())) {
                     return $token->getToken();
                 }
             }
@@ -178,8 +194,10 @@ abstract class Cargus
                 $token = $this->_tokenFactory->create();
                 $token->setToken(trim($request["body"], '"'));
 
-                $token->setAvailable($currentDate->modify('+20 hours')->format('Y-m-d H:i:s'));
+                $token->setAvailable(gmdate(self::TOKEN_EXPIRY_FORMAT, time() + self::TOKEN_LIFETIME));
                 $this->_tokenRepository->save($token);
+                // The collection is shared and keeps the row it loaded first: reload it on the next login().
+                $this->_tokenCollection->clear();
                 return $token->getToken();
             }
         } catch (\Exception $e) {
@@ -191,7 +209,35 @@ abstract class Cargus
     }
 
     /**
+     * Whether a saved token expiry (UTC, Y-m-d H:i:s) has passed
+     *
+     * Parsed with a fixed format in UTC: never through the store locale, whose ICU short pattern
+     * misreads this value (ro_RO reads 2026-07-27 01:30:33 as a date in 2033). A value that does
+     * not parse counts as expired, so the next call logs in again.
+     *
+     * @param string $available
+     *
+     * @return bool
+     */
+    protected function isTokenExpired(string $available): bool
+    {
+        $expiry = \DateTimeImmutable::createFromFormat(
+            '!' . self::TOKEN_EXPIRY_FORMAT,
+            trim($available),
+            new \DateTimeZone('UTC')
+        );
+        $errors = \DateTimeImmutable::getLastErrors();
+        if ($expiry === false || ($errors !== false && ($errors['warning_count'] || $errors['error_count']))) {
+            return true;
+        }
+
+        return $expiry->getTimestamp() <= time();
+    }
+
+    /**
      * Method doRequest
+     *
+     * When Cargus refuses the bearer token (401 or 409), logs in again once and retries the call once.
      *
      * @param DataObject $client
      *
@@ -199,6 +245,65 @@ abstract class Cargus
      */
     protected function doRequest(DataObject $client): array
     {
+        $statusCode = 0;
+        $result = $this->sendRequest($client, $statusCode);
+        if ($result['success']
+            || !in_array($statusCode, self::AUTH_FAILURE_STATUS_CODES, true)
+            || !$this->hasBearerToken($client)
+        ) {
+            return $result;
+        }
+
+        $token = $this->login(true);
+        if ($token === '') {
+            return $result;
+        }
+        if ($this->_config->getDebugLogger()) {
+            $this->_logger->info(
+                'Cargus refused the token (HTTP ' . $statusCode . '): logged in again, retrying once.'
+            );
+        }
+        $client->setHeaders(array_merge($client->getHeaders(), ['Authorization' => 'Bearer ' . $token]));
+
+        return $this->sendRequest($client, $statusCode);
+    }
+
+    /**
+     * Whether the request carries a bearer token (every call except LoginUser and the public ones)
+     *
+     * @param DataObject $client
+     *
+     * @return bool
+     */
+    private function hasBearerToken(DataObject $client): bool
+    {
+        $headers = $client->getHeaders();
+        return is_array($headers) && isset($headers['Authorization']) && !$this->isLoginRequest($client);
+    }
+
+    /**
+     * Whether the request is the LoginUser call, whose response body is the token
+     *
+     * @param DataObject $client
+     *
+     * @return bool
+     */
+    private function isLoginRequest(DataObject $client): bool
+    {
+        return str_ends_with((string)$client->getUri(), self::LOGIN);
+    }
+
+    /**
+     * Send one request to Cargus
+     *
+     * @param DataObject $client
+     * @param int $statusCode set to the HTTP status of the response, 0 when there is none
+     *
+     * @return array
+     */
+    private function sendRequest(DataObject $client, int &$statusCode): array
+    {
+        $statusCode = 0;
         $result = [
             'success' => true,
             'body' => ''
@@ -232,11 +337,12 @@ abstract class Cargus
                 $parameterPost,
                 $defaultHeaders
             );
+            $statusCode = (int)$response->getStatusCode();
 
             if ($this->_config->getDebugLogger()) {
                 $this->_logger->info($client->getMethod() . ' ' . $client->getUri());
             }
-            $this->checkResponse($response, $result);
+            $this->checkResponse($response, $result, $this->isLoginRequest($client));
         } catch (\Exception $e) {
             if ($this->_config->getDebugLogger()) {
                 $this->_logger->critical($e->getMessage());
@@ -253,16 +359,17 @@ abstract class Cargus
      *
      * @param $response
      * @param array $result
+     * @param bool $isLogin the LoginUser body is the token, so it is never logged
      *
      * @return void
      * @throws \Exception
      */
-    private function checkResponse($response, array &$result): void
+    private function checkResponse($response, array &$result, bool $isLogin = false): void
     {
         if ($response->getStatusCode() === Response::STATUS_CODE_200) {
             $result['body'] = $response->getBody();
             if ($this->_config->getDebugLogger()) {
-                $this->_logger->info($result['body']);
+                $this->_logger->info($isLogin ? '[token redacted]' : $result['body']);
             }
         } else {
             $throwMsg = 'Request Status: ' . $response->getStatusCode();
