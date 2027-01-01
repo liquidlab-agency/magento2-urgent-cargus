@@ -7,17 +7,10 @@ define([
 ], function ($, L, _, $t, shipping) {
     "use strict";
 
-    window.showMore = function (pudoId) {
-        mapObj.showMore(pudoId);
-    };
-
-    window.openGoogleMaps = function (latitude, longitude) {
-        mapObj.openGoogleMaps(latitude, longitude);
-    };
-
-    window.locationSelect = function (element) {
-        mapObj.locationSelect(element);
-    };
+    // No inline handlers in the markup: the checkout's content security policy blocks them.
+    $(document).on('click', '.pudo_location_item', function () {
+        mapObj.locationSelect(this);
+    });
 
     $(document).on('keyup', '#searchPudoInput', function () {
         mapObj.searchPudo(this);
@@ -132,7 +125,7 @@ define([
                             that.removeHighlight();
                             that.scrollToPudo(e.target.options.key);
                         })
-                        .bindPopup(this.getPopupContent(this.pins[i]), {
+                        .bindPopup(this.getPopupElement(this.pins[i]), {
                             minWidth: 400,
                             className: 'pudo_custom_popup'
                         })
@@ -153,8 +146,7 @@ define([
                 'data-address="' + pudo.city + ', ' + pudo.street_name + (pudo.street_no ? ' ' + pudo.street_no : '') + (pudo.postal_code ? ', Cod postal:' + pudo.postal_code : '') + '" ' +
                 'data-latitude="' + pudo.latitude + '" ' +
                 'data-longitude="' + pudo.longitude + '"' +
-                'data-type="' + type + '"' +
-                'onclick="locationSelect(this)">';
+                'data-type="' + type + '">';
             c += '<div class="pudo_location_item_content">';
             c += '<div class="pudo_location_item_details">';
             c += '<div class="pudo_location_item_name">' + pudo.name + '</div>';
@@ -174,6 +166,21 @@ define([
             c += '</div>'; //pudo_location_item_content
             c += '</li>'; //pudo_location_item
             return c;
+        },
+
+        getPopupElement: function (pudo) {
+            let that = this;
+            let popup = $(this.getPopupContent(pudo));
+
+            // Bound on the popup itself: the map does not have to let clicks reach the document.
+            popup.find('.pudo_choose_button').on('click', function () {
+                window.selectedPudo(Number(pudo.pudo_id));
+            });
+            popup.find('.more_button').on('click', function () {
+                that.showMore(pudo.pudo_id);
+            });
+
+            return popup[0];
         },
 
         getPopupContent: function (pudo) {
@@ -234,8 +241,8 @@ define([
             }
 
             c += '<div class="pudo_select_button">';
-            c += '<button class="pudo_button" onClick="selectedPudo(' + pudo.pudo_id + ')">' + $t('Choose this point') + '</button>';
-            c += '<button class="pudo_button more_button" onClick="showMore(' + pudo.pudo_id + ')">' + $t('Details') + '</button>';
+            c += '<button class="pudo_button pudo_choose_button">' + $t('Choose this point') + '</button>';
+            c += '<button class="pudo_button more_button">' + $t('Details') + '</button>';
             c += '</div>'; //pudo_select_button
             c += '</div>'; //pudo_details
             c += '<div class="pudo_location_image">';
@@ -283,7 +290,7 @@ define([
             c += '</div>'; //pudo_more_popup_location_description
             c += '</div>'; //pudo_more_popup_details_wrapper
             c += '<div class="pudo_more_popup_select_button">';
-            c += '<button class="pudo_more_popup_button navigate-btn" onclick="openGoogleMaps(' + pudo.latitude + ' , ' + pudo.longitude + ')">Navigare</button>';
+            c += '<button class="pudo_more_popup_button navigate-btn">Navigare</button>';
             c += '</div>'; //pudo_more_popup_select_button
             c += '</div>'; //pudo_more_popup_details
             c += '<div class="pudo_more_popup_location_details">';
@@ -292,6 +299,10 @@ define([
             c += '</div>'; //pudo_more_popup_container
 
             showMoreModal.append(c);
+            let that = this;
+            showMoreModal.find('.navigate-btn').on('click', function () {
+                that.openGoogleMaps(pudo.latitude, pudo.longitude);
+            });
             showMoreModal.modal({
                 title: pudo.name,
                 responsive: true,
